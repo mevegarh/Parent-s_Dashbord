@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartAttend Parent App | Junnediya English Medium School</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { background: var(--bg); }
+  .pa-wrap { max-width: 520px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+  .pa-login { min-height: 100vh; }
+  .pa-head { background: linear-gradient(135deg, #142c55, #1769bd); color: white; padding: 18px 18px 22px; }
+  .pa-head h1 { font-size: 16px; color: #ffe47a; }
+  .pa-head p { font-size: 11px; color: #dbe9ff; margin-top: 3px; }
+  .pa-head .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .pa-head button { background: transparent; border: 1px solid #ffffff55; color: white; border-radius: 8px; padding: 7px 11px; font-size: 11px; }
+  .pa-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  .child { display: flex; align-items: center; gap: 14px; }
+  .child img, .child .ph { width: 58px; height: 66px; border-radius: 10px; object-fit: cover; background: #e8f0fa; display: grid; place-items: center; color: var(--blue); font-weight: 800; font-size: 22px; flex-shrink: 0; }
+  .child h2 { font-size: 16px; }
+  .child small { color: var(--muted); font-size: 11px; display: block; margin-top: 4px; }
+  .today { margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .today.in { background: #e5f7ee; color: #0f7a51; }
+  .today.out { background: #fff3df; color: #a8691a; }
+  .days { display: flex; gap: 6px; margin-top: 14px; }
+  .day { flex: 1; text-align: center; font-size: 10px; color: var(--muted); }
+  .day i { display: block; height: 28px; border-radius: 7px; margin-bottom: 5px; background: #ffeded; }
+  .day.p i { background: #bfe9d4; }
+  .chat { display: flex; flex-direction: column; gap: 9px; max-height: 340px; overflow-y: auto; padding: 2px; }
+  .bubble { max-width: 85%; padding: 10px 13px; border-radius: 14px; font-size: 13px; line-height: 1.5; }
+  .bubble small { display: block; font-size: 10px; margin-top: 5px; opacity: .65; }
+  .bubble.school { background: white; border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .bubble.me { background: var(--blue); color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .composer { display: flex; gap: 8px; margin-top: 12px; }
+  .composer input { flex: 1; }
+  .composer button { width: auto; margin: 0; padding: 0 18px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="paLogin" class="login-screen pa-login">
+  <div class="login-box">
+    <div class="logo">JE</div>
+    <h1>Parent App</h1>
+    <p class="muted">Junnediya English Medium School<br>Kudachi - 591311</p>
+    <form id="paLoginForm">
+      <label for="paStudentId">Student ID</label>
+      <input id="paStudentId" placeholder="Example: SA1001" required autocomplete="off">
+      <label for="paPhone">Registered parent phone</label>
+      <input id="paPhone" type="tel" placeholder="Phone number given to the school" required>
+      <button class="primary-btn full" type="submit">Open app</button>
+    </form>
+    <p id="paError" class="error"></p>
+    <div class="demo-info">Demo: Student ID SA1001<br>Phone TEST-NUMBER-001</div>
+  </div>
+</section>
+
+<!-- APP -->
+<div id="paApp" class="pa-wrap hidden">
+  <header class="pa-head">
+    <div class="row">
+      <div>
+        <h1>Junnediya English Medium School</h1>
+        <p>Kudachi - 591311</p>
+      </div>
+      <button id="paLogout">Log out</button>
+    </div>
+  </header>
+
+  <div class="pa-body">
+    <div class="panel">
+      <div class="child" id="paChild"></div>
+      <div id="paToday"></div>
+      <div class="days" id="paDays"></div>
+    </div>
+
+    <div class="panel">
+      <h3 style="margin-bottom:12px">Messages from school</h3>
+      <div class="chat" id="paChat"></div>
+      <div class="composer">
+        <input id="paMsg" placeholder="Write to the school..." maxlength="500">
+        <button id="paSend" class="primary-btn">Send</button>
+      </div>
+      <p class="hint">Messages are shared with the school office. For emergencies, call the school directly.</p>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEYS = {
+  students: "smartattend_students",
+  attendance: "smartattend_attendance",
+  messages: "smartattend_messages",
+  parent: "smartattend_parent_session"
+};
+
+const load = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; }
+  catch { return fallback; }
+};
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const normPhone = p => String(p || "").replace(/[\s\-+()]/g, "").toLowerCase();
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2500);
+}
+
+let studentId = null;
+
+function findStudent() {
+  return load(KEYS.students, []).find(s => s.id === studentId);
+}
+
+$("paLoginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const id = $("paStudentId").value.trim().toUpperCase();
+  const phone = normPhone($("paPhone").value);
+  const student = load(KEYS.students, []).find(s => s.id.toUpperCase() === id);
+
+  if (!student || !student.phone || normPhone(student.phone) !== phone) {
+    $("paError").textContent = "Student ID or phone number does not match school records.";
+    return;
+  }
+  $("paError").textContent = "";
+  localStorage.setItem(KEYS.parent, student.id);
+  openApp(student.id);
+});
+
+$("paLogout").addEventListener("click", () => {
+  localStorage.removeItem(KEYS.parent);
+  studentId = null;
+  $("paApp").classList.add("hidden");
+  $("paLogin").classList.remove("hidden");
+  $("paLoginForm").reset();
+});
+
+function openApp(id) {
+  studentId = id;
+  $("paLogin").classList.add("hidden");
+  $("paApp").classList.remove("hidden");
+  render();
+}
+
+function render() {
+  const student = findStudent();
+  if (!student) { $("paLogout").click(); return; }
+
+  const attendance = load(KEYS.attendance, []).filter(r => r.studentId === student.id);
+  const present = new Set(attendance.map(r => r.date));
+  const todayRec = attendance.find(r => r.date === dateKey(new Date()));
+
+  $("paChild").innerHTML = `
+    ${student.photo ? `<img src="${student.photo}" alt="">` : `<div class="ph">${esc(student.name.charAt(0).toUpperCase())}</div>`}
+    <div>
+      <h2>${esc(student.name)}</h2>
+      <small>Class ${esc(student.className)}-${esc(student.section)} · Roll ${esc(student.roll)} · ${esc(student.id)}</small>
+    </div>`;
+
+  $("paToday").innerHTML = todayRec
+    ? `<div class="today in">Present today · reached school at ${esc(todayRec.time)}</div>`
+    : `<div class="today out">Not marked present yet today</div>`;
+
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    days.push({ key: dateKey(d), label: d.toLocaleDateString("en-IN", { weekday: "short" }) });
+  }
+  $("paDays").innerHTML = days.map(d =>
+    `<div class="day ${present.has(d.key) ? "p" : ""}"><i></i>${d.label}</div>`).join("");
+
+  const msgs = load(KEYS.messages, []).filter(m => m.studentId === student.id);
+  $("paChat").innerHTML = msgs.length
+    ? msgs.map(m => `
+        <div class="bubble ${m.from === "parent" ? "me" : "school"}">
+          ${esc(m.text)}
+          <small>${new Date(m.createdAt).toLocaleString("en-IN", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" })}</small>
+        </div>`).join("")
+    : '<p class="muted">No messages yet.</p>';
+  $("paChat").scrollTop = $("paChat").scrollHeight;
+}
+
+function send() {
+  const text = $("paMsg").value.trim();
+  if (!text) return;
+  const all = load(KEYS.messages, []);
+  all.push({
+    id: "M" + Date.now() + Math.floor(Math.random() * 1000),
+    studentId, from: "parent", text, auto: false,
+    createdAt: new Date().toISOString(), read: false
+  });
+  localStorage.setItem(KEYS.messages, JSON.stringify(all));
+  $("paMsg").value = "";
+  render();
+  toast("Message sent to school.");
+}
+
+$("paSend").addEventListener("click", send);
+$("paMsg").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+
+/* Live updates when the school sends something from the admin tab */
+window.addEventListener("storage", e => {
+  if (studentId && [KEYS.messages, KEYS.attendance, KEYS.students].includes(e.key)) render();
+});
+
+const saved = localStorage.getItem(KEYS.parent);
+if (saved && load(KEYS.students, []).some(s => s.id === saved)) openApp(saved);
+</script>
+</body>
+</html>
